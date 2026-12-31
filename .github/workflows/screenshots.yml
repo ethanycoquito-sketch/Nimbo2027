@@ -1,0 +1,29 @@
+name: Construir ISO
+on: workflow_dispatch
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - run: docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie bash construir-nimbo.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nimbo-2027
+          path: nimbo-2027.iso
+          compression-level: 0
+          retention-days: 1
+      - name: Arrancar la ISO y sacar capturas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 imagemagick
+          (sleep 10; echo sendkey ret; sleep 15; echo screendump c1.ppm
+           sleep 120; echo screendump c2.ppm; sleep 60; echo screendump c3.ppm
+           sleep 5; echo quit) |
+          sudo qemu-system-x86_64 -machine accel=kvm:tcg -m 4096 -smp 4 \
+            -cdrom nimbo-2027.iso -display none -monitor stdio
+          for i in 1 2 3; do sudo convert c$i.ppm captura$i.png; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: capturas
+          path: captura*.png
