@@ -1,0 +1,44 @@
+
+name: Nimbo Cloud Desktop
+
+on:
+  workflow_dispatch:
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Nimbo artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ethanycoquito-sketch/Nimbo2027
+          run-id: 53136329958
+          artifact-ids: 18400906555
+          path: ./nimbo
+
+      - name: Install QEMU and noVNC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 novnc websockify
+
+      - name: Find ISO
+        run: |
+          ISO=$(find ./nimbo -iname "*.iso" | head -n 1)
+          test -n "$ISO"
+          echo "ISO=$ISO" >> "$GITHUB_ENV"
+
+      - name: Start Nimbo
+        run: |
+          qemu-system-x86_64 \
+            -m 2048 \
+            -cdrom "$ISO" \
+            -boot d \
+            -vnc 127.0.0.1:0 \
+            -daemonize
+
+      - name: Start browser desktop server
+        run: |
+          websockify --web=/usr/share/novnc \
+            0.0.0.0:6080 localhost:5900 &
+          sleep 5
