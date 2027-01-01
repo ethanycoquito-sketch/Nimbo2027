@@ -1,0 +1,33 @@
+name: Sacar capturas de Nimbo
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Número de la ejecución de Construir ISO"
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar la ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${{ inputs.run_id }}" -n nimbo-2027 -R "$GITHUB_REPOSITORY"
+      - name: Sacar capturas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ffmpeg
+          { sleep 10; echo sendkey ret; sleep 110; echo screendump c1.ppm
+            sleep 60; echo screendump c2.ppm; sleep 60; echo screendump c3.ppm
+            sleep 5; echo quit; } |
+          sudo qemu-system-x86_64 -machine accel=kvm:tcg -m 4096 -smp 4 \
+            -cdrom nimbo-2027.iso -display none -monitor stdio > /dev/null
+          sudo chmod 644 c*.ppm
+          for i in 1 2 3; do ffmpeg -loglevel error -y -i c$i.ppm captura$i.png; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: capturas
+          path: captura*.png
