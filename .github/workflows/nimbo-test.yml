@@ -1,0 +1,38 @@
+
+name: Nimbo ISO Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86
+
+      - name: Find ISO
+        run: |
+          ISO=$(find . -iname "*.iso" | head -n 1)
+          if [ -z "$ISO" ]; then
+            echo "No ISO found"
+            exit 1
+          fi
+          echo "ISO=$ISO" >> "$GITHUB_ENV"
+
+      - name: Boot Nimbo
+        run: |
+          timeout 90s qemu-system-x86_64 \
+            -m 2048 \
+            -cdrom "$ISO" \
+            -boot d \
+            -display none \
+            -serial stdio \
+            -no-reboot \
+            || true
