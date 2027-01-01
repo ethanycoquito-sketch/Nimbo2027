@@ -4,6 +4,10 @@ name: Nimbo Cloud Desktop
 on:
   workflow_dispatch:
 
+permissions:
+  actions: read
+  contents: read
+
 jobs:
   desktop:
     runs-on: ubuntu-latest
@@ -19,10 +23,10 @@ jobs:
           artifact-ids: 18400906555
           path: ./nimbo
 
-      - name: Install virtual machine
+      - name: Install QEMU and noVNC
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 novnc websockify
+          sudo apt-get install -y qemu-system-x86 novnc websockify curl
 
       - name: Find ISO
         run: |
@@ -42,10 +46,39 @@ jobs:
       - name: Start noVNC
         run: |
           websockify --web=/usr/share/novnc \
-            0.0.0.0:6080 localhost:5900 &
-          sleep 5
+            127.0.0.1:6080 localhost:5900 &
+          sleep 3
 
-      - name: Keep VM alive
+      - name: Install Cloudflare Tunnel
         run: |
-          echo "Nimbo Cloud is running"
+          curl -L \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
+            -o cloudflared
+          chmod +x cloudflared
+
+      - name: Publish Nimbo Desktop
+        run: |
+          ./cloudflared tunnel --no-autoupdate \
+            --url http://localhost:6080 \
+            > tunnel.log 2>&1 &
+
+          for i in $(seq 1 60); do
+            URL=$(grep -o 'https://[-a-zA-Z0-9.]*trycloudflare.com' tunnel.log | head -n 1 || true)
+            if [ -n "$URL" ]; then
+              echo "================================"
+              echo "NIMBO DESKTOP:"
+              echo "$URL/vnc.html"
+              echo "================================"
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "$URL" ]; then
+            cat tunnel.log
+            exit 1
+          fi
+
+      - name: Keep Nimbo running
+        run: |
           sleep 20000
